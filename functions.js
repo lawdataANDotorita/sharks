@@ -114,6 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const height = 300 + level * 40;
         gameArea.style.width = width + 'px';
         gameArea.style.height = height + 'px';
+        fitGameToScreen();
         levelDisplay.textContent = level;
         createPlayer(height, width);
         const rows = level + SAFE_ROWS + 1;
@@ -124,6 +125,28 @@ document.addEventListener('DOMContentLoaded', () => {
             createShark(row, top, 1 + level * 0.5);
         }
     }
+
+    // Scale the board so it fits the screen (e.g. on phones).
+    // The game logic keeps working in its own 400px-wide coordinates.
+    const stage = document.getElementById('stage');
+    const controls = document.getElementById('controls');
+    function fitGameToScreen() {
+        const width = parseFloat(gameArea.style.width) || 400;
+        const height = parseFloat(gameArea.style.height) || 340;
+        const border = 4;
+        const availWidth = document.documentElement.clientWidth - 16;
+        const controlsHeight = controls.offsetParent ? controls.offsetHeight + 28 : 16;
+        const replayHeight = replayButton.style.display === 'block' ? replayButton.offsetHeight + 30 : 0;
+        const availHeight = window.innerHeight - stage.getBoundingClientRect().top - window.scrollY
+            - controlsHeight - replayHeight;
+        let scale = Math.min(1, availWidth / (width + border), availHeight / (height + border));
+        scale = Math.max(scale, 0.5);
+        gameArea.style.transform = 'scale(' + scale + ')';
+        stage.style.width = (width + border) * scale + 'px';
+        stage.style.height = (height + border) * scale + 'px';
+    }
+    window.addEventListener('resize', fitGameToScreen);
+    window.addEventListener('orientationchange', () => setTimeout(fitGameToScreen, 200));
 
     function updateStrikes() {
         strikeDisplay.textContent = strikes;
@@ -136,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
             gameOver = true;
             replayButton.style.display = 'block';
             gameOverText.style.display = 'block';
+            fitGameToScreen();
         } else {
             player.style.left = (gameArea.clientWidth / 2 - 15) + 'px';
             player.style.top = (gameArea.clientHeight - tileSize * (START_ROW + 1)) + 'px';
@@ -143,6 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function movePlayer(dx, dy) {
+        if (gameOver) return;
         if (audioCtx.state === 'suspended') audioCtx.resume();
         if (!backgroundInterval) startBackgroundMusic();
         const curLeft = player.offsetLeft;
@@ -205,6 +230,66 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key === 'ArrowDown') movePlayer(0, tileSize / 2);
         if (e.key === 'ArrowLeft') movePlayer(-tileSize / 2, 0);
         if (e.key === 'ArrowRight') movePlayer(tileSize / 2, 0);
+    });
+
+    // --- Touch controls -------------------------------------------------
+    const STEP = tileSize / 2;
+    const DIRS = {
+        up: [0, -STEP],
+        down: [0, STEP],
+        left: [-STEP, 0],
+        right: [STEP, 0]
+    };
+
+    // On-screen arrow buttons: tap to move one step, hold to keep moving
+    document.querySelectorAll('#controls .ctrl').forEach(btn => {
+        let repeatTimer = null;
+        let repeatDelay = null;
+        const stop = () => {
+            clearTimeout(repeatDelay);
+            clearInterval(repeatTimer);
+            repeatDelay = repeatTimer = null;
+            btn.classList.remove('pressed');
+        };
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            stop();
+            btn.classList.add('pressed');
+            const [dx, dy] = DIRS[btn.dataset.dir];
+            movePlayer(dx, dy);
+            repeatDelay = setTimeout(() => {
+                repeatTimer = setInterval(() => movePlayer(dx, dy), 120);
+            }, 300);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btn.addEventListener(ev, stop));
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+
+    // Swipe on the board to move; a quick tap moves up
+    let swipeStart = null;
+    gameArea.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        swipeStart = { x: e.clientX, y: e.clientY };
+    });
+    gameArea.addEventListener('pointerup', (e) => {
+        if (!swipeStart) return;
+        const dx = e.clientX - swipeStart.x;
+        const dy = e.clientY - swipeStart.y;
+        swipeStart = null;
+        const min = 20;
+        if (Math.abs(dx) < min && Math.abs(dy) < min) {
+            movePlayer(...DIRS.up);
+        } else if (Math.abs(dx) > Math.abs(dy)) {
+            movePlayer(...(dx > 0 ? DIRS.right : DIRS.left));
+        } else {
+            movePlayer(...(dy > 0 ? DIRS.down : DIRS.up));
+        }
+    });
+    gameArea.addEventListener('pointercancel', () => { swipeStart = null; });
+
+    // Stop the page from scrolling while playing with arrow keys
+    window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
     });
 
     replayButton.addEventListener('click', () => {

@@ -13,10 +13,18 @@
         <span>Strikes: <span id="strikes">0</span></span>
         <button id="mute">🔊</button>
     </div>
-    <div id="gameArea">
-        <div id="gameOver" style="display:none;">Game Over</div>
+    <div id="stage">
+        <div id="gameArea">
+            <div id="gameOver" style="display:none;">Game Over</div>
+        </div>
     </div>
     <button id="replay" style="display:none;">Replay</button>
+    <div id="controls" aria-label="Move the swimmer">
+        <button class="ctrl" data-dir="up" aria-label="Up">▲</button>
+        <button class="ctrl" data-dir="left" aria-label="Left">◀</button>
+        <button class="ctrl" data-dir="down" aria-label="Down">▼</button>
+        <button class="ctrl" data-dir="right" aria-label="Right">▶</button>
+    </div>
     <script src="functions.js"></script>
 </body>
 </html>
